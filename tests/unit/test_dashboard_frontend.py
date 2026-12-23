@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -42,3 +44,17 @@ def test_dashboard_serves_native_editor_and_keeps_legacy_launcher(tmp_path):
     for text in ('data-link-ratio', 'da-fit-controls', 'Expected loss ratio', 'Emergence', 'Premium'):
         assert text in layout
     assert Path("examples/run_quarterly_interactive.py").is_file()
+
+
+def test_dashboard_frontend_uses_core_without_importing_legacy_gui(tmp_path):
+    script = """
+import sys
+from pathlib import Path
+from reserving_studio_core import StudioReserving
+from source.dashboard_frontend import fit_studio, load_quarterly
+
+triangle, config = load_quarterly(Path(sys.argv[1]))
+assert isinstance(fit_studio(triangle, config.get_granularity(), {}), StudioReserving)
+assert 'source.dashboard' not in sys.modules
+"""
+    subprocess.run([sys.executable, "-c", script, str(tmp_path / "quarterly.yml")], check=True)

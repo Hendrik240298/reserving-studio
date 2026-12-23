@@ -5,13 +5,13 @@ import logging
 import os
 import threading
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import chainladder as cl
 import pandas as pd
 
 from source.claims_collection import ClaimsCollection
 from source.config_manager import ConfigManager
-from source.dashboard import Dashboard
 from source.interactive_session import (
     FinalizePayload,
     InteractiveSessionController,
@@ -19,6 +19,9 @@ from source.interactive_session import (
 from source.premium_repository import PremiumRepository
 from source.reserving import Reserving
 from source.triangle import Triangle
+
+if TYPE_CHECKING:
+    from source.dashboard import Dashboard
 
 
 logging.basicConfig(level=logging.INFO)
@@ -483,6 +486,8 @@ def launch_dashboard(
     debug: bool = False,
     port: int = 8050,
 ) -> Dashboard:
+    from source.dashboard import Dashboard
+
     dashboard = Dashboard(reserving, config=config, controller=controller)
     dashboard.show(debug=debug, port=port)
     return dashboard

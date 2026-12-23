@@ -10,19 +10,22 @@ from threading import Thread
 from typing import SupportsFloat, cast
 
 import pandas as pd
+from reserving_studio_core import (
+    ClaimsCollection,
+    ConfigManager,
+    PremiumRepository,
+    StudioReserving,
+    Triangle,
+    load_inputs_from_config,
+)
 import reserving_studio_dashboard as rsd
 import yaml
 from werkzeug.serving import make_server
 
 from source.app import build_reserving
-from source.claims_collection import ClaimsCollection
-from source.config_manager import ConfigManager
 from source.dashboard_frontend_session import DashboardSession, METHOD, finalize_panel
-from source.input_loader import load_inputs_from_config
 from source.interactive_session import FinalizePayload, InteractiveSessionController
-from source.premium_repository import PremiumRepository
-from source.reserving import Reserving
-from source.triangle import Triangle
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -54,7 +57,7 @@ class _FitConfig:
         return self.granularity
 
 
-def fit_studio(triangle: Triangle, granularity: str, settings: dict) -> Reserving:
+def fit_studio(triangle: Triangle, granularity: str, settings: dict) -> StudioReserving:
     """Use exactly the legacy startup policy with isolated, in-memory assumptions."""
     # build_reserving currently annotates ConfigManager rather than its two-method seam.
     return build_reserving(triangle, _FitConfig(granularity, settings))  # type: ignore[arg-type]
@@ -159,7 +162,7 @@ def _emergence(frame: pd.DataFrame) -> rsd.PlotlyFigure:
     })
 
 
-def _evidence(reserving: Reserving, observed_ages: list[int]) -> rsd.LinkRatioFit:
+def _evidence(reserving: StudioReserving, observed_ages: list[int]) -> rsd.LinkRatioFit:
     if reserving.result is None:
         raise ValueError("Dashboard evidence requires a completed Studio fit")
     fitted = reserving.get_triangle_heatmap_data()["link_ratios"].loc[["LDF", "Tail"]].copy()
