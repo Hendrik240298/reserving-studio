@@ -229,11 +229,22 @@ def create_studio_app(
     saved_priors = settings.get("bf_apriori_by_uwy", {})
     saved_projection = int(settings.get("tail_projection_months", 0))
     projected = {f"{m} months": m for m in sorted({0, 12, 24, 36, 60, saved_projection})}
+    tail_fit_ages = [str(age) for age in settings.get("tail_fit_period", [])]
+    attached = settings.get("tail_attachment_age")
+    attachment_age = str(attached) if attached is not None else None
     controls = rsd.LinkRatioControls([
         _choice("average", "Average", AVERAGES, settings.get("average", "volume")),
         _choice("curve", "Tail curve", CURVES, settings.get("tail_curve", "weibull")),
         _choice("projection", "Tail projection", projected, saved_projection),
-    ], [str(age) for age in ages], {year: float(saved_priors.get(year, 0.6)) for year in years})
+    ], [str(age) for age in ages], {year: float(saved_priors.get(year, 0.6)) for year in years},
+        initial_tail_fit_ages=tail_fit_ages, initial_attachment_age=attachment_age)
+    initial_draft = {
+        "revision": 0,
+        "drops": [[str(year), str(age)] for year, age in settings.get("drops", [])],
+        "choices": {control.key: control.default for control in controls.choices},
+        "tail_fit_ages": tail_fit_ages, "attachment_age": attachment_age,
+        "apriori": {year: float(saved_priors.get(year, 0.6)) for year in years},
+    }
 
     def refit(draft: rsd.LinkRatioDraft) -> rsd.LinkRatioFit:
         updated = {
@@ -247,11 +258,12 @@ def create_studio_app(
             "selected_ultimate_by_uwy": settings.get("selected_ultimate_by_uwy", {}),
         }
         model = fit_studio(triangle, granularity, updated)
-        return session.record(updated, model, _evidence(model, ages, amount_unit))
+        return session.record(updated, model, _evidence(model, ages, amount_unit), draft=draft)
 
     editor = rsd.LinkRatioTriangle(
         surface, editable,
-        session.record(settings, baseline, _evidence(baseline, ages, amount_unit), initial=True), refit,
+        session.record(settings, baseline, _evidence(baseline, ages, amount_unit),
+                       draft=initial_draft, initial=True), refit,
         initial_drops=[(str(year), str(age)) for year, age in settings.get("drops", [])],
         controls=controls, separate_emergence=True,
     )
@@ -262,7 +274,7 @@ def create_studio_app(
         rsd.Page("bf", "Bornhuetter–Ferguson", [editor.apriori_block()]),
         rsd.Page("results", "Results", [editor.results_block()]),
     ], valuation=str(triangle.get_triangle().valuation_date.date())), page_panels={"results": finalize_panel()})
-    session.connect(app, settings)
+    session.connect(app, editor)
     return app
 
 
