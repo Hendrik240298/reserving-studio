@@ -1,2 +1,2 @@
 -r requirements.txt
-reserving-studio-dashboard==0.5.0
+reserving-studio-dashboard @ https://github.com/Hendrik240298/reserving-studio-dashboard/releases/download/v0.5.0/reserving_studio_dashboard-0.5.0-py3-none-any.whl

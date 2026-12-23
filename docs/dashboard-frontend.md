@@ -4,10 +4,10 @@ This opt-in frontend uses the **Reserving Studio Dashboard 0.5.0** toolkit to re
 
 ## Run locally
 
-Use Python 3.12 or newer. Install the candidate `reserving_studio_dashboard-0.5.0-py3-none-any.whl` built from the toolkit's publisher-hooks branch with `python -m pip wheel --no-deps --wheel-dir dist .` in a separate toolkit checkout. Then, from the Studio checkout with your chosen Python environment active:
+Use Python 3.12 or newer. `requirements-dashboard.txt` installs the Reserving Studio Dashboard 0.5.0 wheel from the [v0.5.0 release](https://github.com/Hendrik240298/reserving-studio-dashboard/releases/tag/v0.5.0). From the Studio checkout with your virtual environment active:
 
 ```sh
-python -m pip install -r requirements-dashboard.txt /path/to/reserving_studio_dashboard-0.5.0-py3-none-any.whl
+python -m pip install -r requirements-dashboard.txt
 python -m source.dashboard_frontend --session sessions/quarterly-dashboard.yml
 ```
 
@@ -40,12 +40,12 @@ python -m pytest -q tests/unit tests/e2e
 
 The quarterly tests compare raw results, emergence and fitted triangle data to the legacy numerical path before and after changed assumptions. Chromium tests cover native rendering, factor edits, isolated browser contexts, pending/superseded/failed fit handling, method selection, finalization and restart. The annual CLRD browser test also checks that the finalized raw results match the legacy numerical path and that the exclusion is restored after restart.
 
-## Candidate integration (not the default pin)
+## Status
 
-This branch is a disposable integration candidate for the Dashboard 0.5.0 publisher state. It is not a GUI cutover.
+This opt-in frontend uses the public Dashboard 0.5.0 restore and applied-state hooks. It is not a GUI cutover; the legacy launchers remain available.
 
 ## Before making this the default
 
 1. Compare one approved representative snapshot with the legacy path using the same inputs and assumptions. Check raw results and displayed units/missing values, and measure click-to-mark versus click-to-current-fit before adding batching. Keep the older launcher as a fallback.
-2. The disposable integration branch uses only the public 0.5.0 initial-fit and applied-state hooks. Keep the default product pinned to 0.4.0 until the candidate wheel and this integration are proven; then repeat the stale-result and finalization tests against the installed wheel.
+2. Keep the toolkit version pinned and repeat the stale-result and finalization tests against the installed wheel whenever updating it. The opt-in frontend currently uses public 0.5.0 hooks.
 3. Qualify the actual runtime. If the Python launcher runs on Windows, smoke-test installation, launch, file paths and session persistence there. If Windows is only a browser client, test the supported browser and layout; a separate Windows Python run is not a frontend release gate. A shared hosted service would be a separate deployment and session model, not an option on this loopback launcher.
