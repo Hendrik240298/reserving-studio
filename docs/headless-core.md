@@ -8,8 +8,11 @@ Build from the Studio repository with Python 3.10 or later (verified on Python 3
 
 ```sh
 python -m pip install build
+python -m pip install twine
 python -m build --wheel
 ```
+
+The `Core distribution` workflow builds the source archive and wheel on Python 3.10, 3.13 and 3.14, checks their contents, compares each package module with the exact source, runs the frozen calculation policies, and exercises the installed packages without a Studio checkout. Builds on pull requests and `main` are read-only. A `core-v*` tag runs the same checks and publishes the verified wheel and source archive in a GitHub Release.
 
 In a separate virtual environment, install the resulting local wheel. Copy only [`examples/run_headless.py`](../examples/run_headless.py) to your working directory, then run:
 
@@ -33,3 +36,7 @@ The script builds a synthetic cumulative annual triangle and prints the Chainlad
 The two policies are deliberately separate. The frozen quarterly case uses the synthetic Agent example at `9425dbe`, summed by underwriting year and valuation date, with the cumulative input flag set. Premium is the identical quarterly CSV from both repositories. The 27 `(origin, age in months)` exclusions are frozen from Agent's drop review with candidate limit 5 (which retains high-priority candidates beyond the limit). For each policy, tests check the raw per-origin results and the incurred LDF and CDF vectors in both the no-drop and fixed-exclusion scenarios. Studio's snapshot was taken before extraction at `513f636d`; the Agent snapshot also matches its granular input within the test tolerance.
 
 The original policies differed by more than 0.01 for 11 of 12 selected ultimates in both scenarios: maximum absolute differences were 376.99 without drops and 217.27 with the same exclusions. This is synthetic regression evidence, not a conclusion about which policy is more appropriate. Do not treat either as a drop-in numerical replacement for the other.
+
+## Distribution
+
+The package version is independent of an application release. A release attaches the tested wheel and source archive to a versioned tag; the exact downloaded artifacts must pass the clean-install checks before a consumer adopts them. `reserving-studio-core` is not yet published to a package index.
