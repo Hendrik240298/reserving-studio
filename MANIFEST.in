@@ -1,0 +1,8 @@
+# Files permitted in source distributions beside reserving_studio_core/.
+include LICENSE
+include README.md
+include pyproject.toml
+include examples/run_headless.py
+include examples/config_quarterly.yml
+recursive-include reserving_studio_core *
+global-exclude *.py[cod] __pycache__
