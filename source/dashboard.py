@@ -730,20 +730,20 @@ class Dashboard:
 
             if premium > 0:
                 incurred_lr_display = f"{(incurred / premium):.2%}"
+                cl_lr_display = f"{(cl_ultimate / premium):.2%}"
+                bf_lr_display = f"{(bf_ultimate / premium):.2%}"
+                selected_lr_display = f"{(selected_ultimate / premium):.2%}"
             else:
                 incurred_lr_display = "N/A"
-
-            cl_lr_display = "N/A" if premium <= 0 else f"{(cl_ultimate / premium):.2%}"
-            bf_lr_display = "N/A" if premium <= 0 else f"{(bf_ultimate / premium):.2%}"
-            selected_lr_display = (
-                "N/A" if premium <= 0 else f"{(selected_ultimate / premium):.2%}"
-            )
+                cl_lr_display = "N/A"
+                bf_lr_display = "N/A"
+                selected_lr_display = "N/A"
 
             rows.append(
                 {
                     "uwy": uwy,
                     "incurred_display": f"{incurred:,.0f}",
-                    "premium_display": f"{premium:,.0f}",
+                    "premium_display": "N/A" if pd.isna(premium) else f"{premium:,.0f}",
                     "incurred_loss_ratio_display": incurred_lr_display,
                     "cl_ultimate_display": f"{cl_ultimate:,.2f}",
                     "cl_loss_ratio_display": cl_lr_display,
