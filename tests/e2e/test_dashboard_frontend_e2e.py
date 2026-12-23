@@ -1,5 +1,6 @@
 import re
 from contextlib import contextmanager
+from pathlib import Path
 from threading import Thread
 
 import pytest
@@ -170,5 +171,44 @@ def test_finalize_waits_for_current_fit_and_restores_snapshot(tmp_path, monkeypa
             )
             results.click()
             expect(method).to_have_text("BF")
+    finally:
+        context.close()
+
+
+def test_second_portfolio_config_finalizes_and_restores(tmp_path, browser):
+    from source.app import build_reserving
+    from source.dashboard_frontend import create_studio_app, load_portfolio
+    from source.interactive_session import InteractiveSessionController
+
+    config_path = Path("examples/config_clrd.yml")
+    config_before = config_path.read_bytes()
+    session_path = tmp_path / "clrd-dashboard.yml"
+    triangle, config = load_portfolio(config_path, session_path)
+    assert config.get_granularity() == "yearly"
+    controller = InteractiveSessionController()
+    app = create_studio_app(triangle, config, amount_unit="input units", controller=controller)
+    context = browser.new_context()
+    try:
+        page = context.new_page()
+        with running_dashboard(app) as url:
+            page.goto(url + "/#chainladder")
+            cell = page.locator('[data-edit="drop"][data-uwy="1988"][data-age="12"]')
+            expect(cell).to_have_attribute("aria-pressed", "false")
+            cell.click()
+            expect(cell).to_have_attribute("aria-pressed", "true")
+            page.get_by_role("link", name="Results", exact=True).click()
+            expect(page.get_by_role("columnheader", name="CL ultimate · input units")).to_be_visible()
+            finalize = page.get_by_role("button", name="Finalize & Continue")
+            expect(finalize).to_be_enabled()
+            finalize.click()
+            expect(page.get_by_text("Finalized. You can close this tab.")).to_be_visible()
+        assert controller.finalized_payload is not None
+        assert controller.finalized_payload.segment == "clrd"
+        assert controller.finalized_payload.params_store.drop_store == [["1988", 12]]
+        assert_frame_equal(controller.finalized_payload.results_df, build_reserving(triangle, config).get_results(), check_exact=True)
+        assert config_path.read_bytes() == config_before
+        with running_dashboard(create_studio_app(triangle, config, amount_unit="input units")) as restarted:
+            page.goto(restarted + "/#chainladder")
+            expect(cell).to_have_attribute("aria-pressed", "true")
     finally:
         context.close()

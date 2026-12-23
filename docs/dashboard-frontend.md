@@ -1,6 +1,6 @@
-# Quarterly Dashboard workspace
+# Studio Dashboard workspace
 
-This opt-in frontend uses the **Reserving Studio Dashboard 0.4.0** toolkit to review the repository's quarterly example. The legacy `python -m source.app` and `python examples/run_quarterly_interactive.py` launchers are unchanged. This branch is not a GUI cutover.
+This opt-in frontend uses the **Reserving Studio Dashboard 0.4.0** toolkit to review a configured portfolio. It opens the repository's quarterly example by default. The legacy `python -m source.app` and `python examples/run_quarterly_interactive.py` launchers are unchanged. This branch is not a GUI cutover.
 
 ## Run locally
 
@@ -13,7 +13,17 @@ python -m source.dashboard_frontend --session sessions/quarterly-dashboard.yml
 
 Open `http://127.0.0.1:8050`. Use `--port` for a different loopback port. Data shows the incurred or premium triangle on either basis. Chainladder supports cell and UWY exclusions, average, tail curve and projection choices, and fit/attachment ages. The Emergence chart retains the legacy Chainladder-ultimate denominator. BF allows editing expected loss ratios by UWY. Results can switch basis and which estimate is selected by UWY without fitting again. Amounts use the sample's native units; relative Results are divided by positive premium.
 
-**Finalize & Continue** saves the applied assumptions and selected methods, returns a `FinalizePayload` with the raw numeric frames to `run_quarterly_session(...)`, and stops the local server. On restart, the given YAML file restores the finalized assumptions and refits the same quarterly sample. Unfinalized edits and presentation choices such as Results basis are not saved. Use distinct session paths for concurrent launcher processes; this is a single-user, single-process loopback tool, not a hosted service.
+**Finalize & Continue** saves the applied assumptions and selected methods, returns a `FinalizePayload` with the raw numeric frames to Python, and stops the local server. On restart, the given YAML file restores the finalized assumptions and refits the configured input. Unfinalized edits and presentation choices such as Results basis are not saved. Use a distinct session file per portfolio and valuation; the frontend refuses a saved session labeled for a different segment. Use distinct session paths for concurrent launcher processes. This is a single-user, single-process loopback tool, not a hosted service.
+
+## Use another portfolio
+
+Pass the same kind of input configuration as the legacy workflow, plus a separate Dashboard session file. For example, run the annual CLRD example:
+
+```sh
+python -m source.dashboard_frontend --config examples/config_clrd.yml --session sessions/clrd-dashboard.yml
+```
+
+Run from the Studio checkout. Relative input paths follow the existing Studio loader convention (relative to the project root). The launcher leaves the input configuration unchanged. `--amount-unit` labels the raw amounts without rescaling them. The workbench also accepts an already prepared Core triangle via `create_studio_app(triangle, config, ...)` or `run_studio_session(triangle, config, ...)`. Neither launch path requires a model provider.
 
 ## Implementation boundary
 
@@ -28,4 +38,10 @@ python -m playwright install chromium --only-shell
 python -m pytest -q tests/unit tests/e2e
 ```
 
-The quarterly tests compare raw results, emergence and fitted triangle data to the legacy numerical path before and after changed assumptions. Chromium tests cover native rendering, factor edits, isolated browser contexts, pending/superseded/failed fit handling, method selection, finalization and restart. Windows, representative non-demo data, latency/batching benchmarks, additional legacy Data ratios, and legacy launcher replacement remain out of scope.
+The quarterly tests compare raw results, emergence and fitted triangle data to the legacy numerical path before and after changed assumptions. Chromium tests cover native rendering, factor edits, isolated browser contexts, pending/superseded/failed fit handling, method selection, finalization and restart. The annual CLRD browser test also checks that the finalized raw results match the legacy numerical path and that the exclusion is restored after restart.
+
+## Before making this the default
+
+1. Compare one approved representative snapshot with the legacy path using the same inputs and assumptions. Check raw results and displayed units/missing values, and measure click-to-mark versus click-to-current-fit before adding batching. Keep the older launcher as a fallback.
+2. Keep the toolkit pinned while the session adapter relies on private stores. Add only the public initial-fit-state and applied-revision hooks needed by the consumer before unpinning it. Repeat the stale-result and finalization tests when switching hooks.
+3. Qualify the actual runtime. If the Python launcher runs on Windows, smoke-test installation, launch, file paths and session persistence there. If Windows is only a browser client, test the supported browser and layout; a separate Windows Python run is not a frontend release gate. A shared hosted service would be a separate deployment and session model, not an option on this loopback launcher.

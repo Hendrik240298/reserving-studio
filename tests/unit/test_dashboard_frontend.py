@@ -58,3 +58,22 @@ assert isinstance(fit_studio(triangle, config.get_granularity(), {}), StudioRese
 assert 'source.dashboard' not in sys.modules
 """
     subprocess.run([sys.executable, "-c", script, str(tmp_path / "quarterly.yml")], check=True)
+
+
+def test_portfolio_loader_rejects_reusing_input_config_as_session():
+    from source.dashboard_frontend import load_portfolio
+
+    config = Path("examples/config_clrd.yml")
+    with pytest.raises(ValueError, match="different files"):
+        load_portfolio(config, config)
+
+
+def test_frontend_refuses_session_from_another_segment(tmp_path):
+    from source.dashboard_frontend import create_quarterly_app
+
+    session = tmp_path / "quarterly.yml"
+    original = "segment: clrd\ndrops: []\n"
+    session.write_text(original)
+    with pytest.raises(ValueError, match="different segment"):
+        create_quarterly_app(session)
+    assert session.read_text() == original

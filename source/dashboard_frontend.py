@@ -1,4 +1,4 @@
-"""Quarterly Studio workspace composed from the standalone Dashboard toolkit."""
+"""Studio workspace composed from the standalone Dashboard toolkit."""
 
 from __future__ import annotations
 
@@ -28,14 +28,28 @@ from source.interactive_session import FinalizePayload, InteractiveSessionContro
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+QUARTERLY_CONFIG = REPO_ROOT / "examples/config_quarterly.yml"
+QUARTERLY_SESSION = Path("sessions/quarterly-dashboard.yml")
 
 AVERAGES = {"Volume": "volume", "Simple": "simple"}
 CURVES = {"Weibull": "weibull", "Exponential": "exponential", "Inverse power": "inverse_power"}
 
 
 def load_quarterly(session_path: Path) -> tuple[Triangle, ConfigManager]:
-    with (REPO_ROOT / "examples/config_quarterly.yml").open() as stream:
+    return load_portfolio(QUARTERLY_CONFIG, session_path)
+
+
+def load_portfolio(config_path: Path, session_path: Path) -> tuple[Triangle, ConfigManager]:
+    if config_path.resolve() == session_path.resolve() or (
+        session_path.exists() and config_path.samefile(session_path)
+    ):
+        raise ValueError("The input config and Dashboard session must be different files.")
+    if session_path.suffix.lower() not in {".yml", ".yaml"}:
+        raise ValueError("Use a separate .yml or .yaml file for the Dashboard session.")
+    with config_path.open(encoding="utf-8") as stream:
         settings = yaml.safe_load(stream)
+    if not isinstance(settings, dict):
+        raise ValueError("The input config must contain a YAML mapping.")
     settings["session"] = {"path": str(session_path)}
     config = ConfigManager(settings)
     claims_df, premium_df = load_inputs_from_config(config, repo_root=REPO_ROOT)
@@ -74,7 +88,8 @@ def _age(label: object) -> int:
     return int(str(label).split('-', 1)[0])
 
 
-def _triangle(frame: pd.DataFrame, key: str, title: str, *, ratios: bool = False) -> rsd.TableSurface:
+def _triangle(frame: pd.DataFrame, key: str, title: str, *, ratios: bool = False,
+              amount_unit: str = "input units") -> rsd.TableSurface:
     ages = [_age(label) for label in frame.columns]
     columns = [rsd.TableColumn("uwy", "UWY")] + [
         rsd.TableColumn(str(age), f"{label} months", "number" if ratios else "amount")
@@ -92,15 +107,15 @@ def _triangle(frame: pd.DataFrame, key: str, title: str, *, ratios: bool = False
     )
     return rsd.triangle(
         rsd.DataTable(key, title, columns, rows), number_decimals=3 if ratios else None,
-        amount_unit="sample units" if not ratios else "", unavailable_cells=unavailable,
+        amount_unit=amount_unit if not ratios else "", unavailable_cells=unavailable,
     )
 
 
-def _data_view(triangle: Triangle) -> rsd.View:
+def _data_view(triangle: Triangle, amount_unit: str) -> rsd.View:
     source = triangle.get_triangle()
     tables = {
         (measure, basis): _triangle(
-            src[field].to_frame(), "observations", f"{measure} · {basis}",
+            src[field].to_frame(), "observations", f"{measure} · {basis}", amount_unit=amount_unit,
         )
         for basis, src in (("Cumulative", source), ("Incremental", source.cum_to_incr()))
         for measure, field in (("Incurred", "incurred"), ("Premium", "Premium_selected"))
@@ -115,11 +130,11 @@ def _data_view(triangle: Triangle) -> rsd.View:
     ])
 
 
-def _results(frame: pd.DataFrame) -> tuple[rsd.DataTable, rsd.DataTable, dict]:
+def _results(frame: pd.DataFrame, amount_unit: str) -> tuple[rsd.DataTable, rsd.DataTable, dict]:
     fields = {"incurred": "Incurred", "cl_ultimate": "CL ultimate", "bf_ultimate": "BF ultimate",
               "ultimate": "Selected ultimate", "reserve": "Selected IBNR"}
     common = [rsd.TableColumn("uwy", "UWY"), rsd.TableColumn("method", "Selected method"),
-              rsd.TableColumn("premium", "Premium · sample units", "amount")]
+              rsd.TableColumn("premium", f"Premium · {amount_unit}", "amount")]
     absolute, relative, alternatives = [], [], {}
     for origin, record in frame.iterrows():
         year = str(origin)[:4]
@@ -143,7 +158,7 @@ def _results(frame: pd.DataFrame) -> tuple[rsd.DataTable, rsd.DataTable, dict]:
                          "reserve": selected["reserve"]})
         relative.append({**base, **{f"share_{key}": ratio(float(record[key])) for key in fields if key in record},
                          "share_reserve": selected["share_reserve"]})
-    abs_columns = common + [rsd.TableColumn(k, f"{v} · sample units", "amount") for k, v in fields.items()]
+    abs_columns = common + [rsd.TableColumn(k, f"{v} · {amount_unit}", "amount") for k, v in fields.items()]
     rel_columns = common + [rsd.TableColumn(f"share_{k}", f"{v} / premium", "percent") for k, v in fields.items()]
     return (rsd.DataTable("reserves", "Reserving results", abs_columns, absolute),
             rsd.DataTable("relative-reserves", "Results as share of premium", rel_columns, relative), alternatives)
@@ -162,7 +177,7 @@ def _emergence(frame: pd.DataFrame) -> rsd.PlotlyFigure:
     })
 
 
-def _evidence(reserving: StudioReserving, observed_ages: list[int]) -> rsd.LinkRatioFit:
+def _evidence(reserving: StudioReserving, observed_ages: list[int], amount_unit: str) -> rsd.LinkRatioFit:
     if reserving.result is None:
         raise ValueError("Dashboard evidence requires a completed Studio fit")
     fitted = reserving.get_triangle_heatmap_data()["link_ratios"].loc[["LDF", "Tail"]].copy()
@@ -170,7 +185,7 @@ def _evidence(reserving: StudioReserving, observed_ages: list[int]) -> rsd.LinkR
     projected = [age for age in fitted if age > observed_ages[-1] and fitted[age].notna().any()]
     columns = [rsd.TableColumn(str(age), f"{age} months", "number") for age in projected]
     values = fitted.reindex(columns=observed_ages + projected)
-    absolute, relative, alternatives = _results(reserving.get_results())
+    absolute, relative, alternatives = _results(reserving.get_results(), amount_unit)
     multiplier = _number(reserving.result.named_steps.tail.tail_.iloc[0, 0])
     return rsd.LinkRatioFit(
         {label: tuple(map(_number, row)) for label, row in values.iterrows()}, multiplier,
@@ -185,8 +200,24 @@ def _choice(key: str, label: str, options: dict, value: str | int) -> rsd.Choice
 
 def create_quarterly_app(session_path: Path, *, controller: InteractiveSessionController | None = None):
     triangle, config = load_quarterly(session_path)
+    return create_studio_app(
+        triangle, config, amount_unit="sample units", portfolio="Quarterly example", controller=controller,
+    )
+
+
+def create_studio_app(
+    triangle: Triangle,
+    config: ConfigManager,
+    *,
+    amount_unit: str = "input units",
+    portfolio: str | None = None,
+    controller: InteractiveSessionController | None = None,
+):
+    """Compose a local workspace from a prepared triangle and its session config."""
     session = DashboardSession(config, controller or InteractiveSessionController())
     settings = config.load_session()
+    if settings.get("segment", config.get_segment()) != config.get_segment():
+        raise ValueError("The saved Dashboard session belongs to a different segment.")
     granularity = config.get_granularity()
     observed = triangle.get_triangle()["incurred"].link_ratio.to_frame()
     ages = [_age(col) for col in observed]
@@ -216,15 +247,16 @@ def create_quarterly_app(session_path: Path, *, controller: InteractiveSessionCo
             "selected_ultimate_by_uwy": settings.get("selected_ultimate_by_uwy", {}),
         }
         model = fit_studio(triangle, granularity, updated)
-        return session.record(updated, model, _evidence(model, ages))
+        return session.record(updated, model, _evidence(model, ages, amount_unit))
 
     editor = rsd.LinkRatioTriangle(
-        surface, editable, session.record(settings, baseline, _evidence(baseline, ages), initial=True), refit,
+        surface, editable,
+        session.record(settings, baseline, _evidence(baseline, ages, amount_unit), initial=True), refit,
         initial_drops=[(str(year), str(age)) for year, age in settings.get("drops", [])],
         controls=controls, separate_emergence=True,
     )
-    app = rsd.create_app(rsd.Dashboard("Reserving Studio", "Quarterly example", [
-        rsd.Page("data", "Data", [_data_view(triangle)]),
+    app = rsd.create_app(rsd.Dashboard("Reserving Studio", portfolio or config.get_segment(), [
+        rsd.Page("data", "Data", [_data_view(triangle, amount_unit)]),
         rsd.Page("chainladder", "Chainladder", [editor]),
         rsd.Page("emergence", "Emergence", [editor.emergence_block()]),
         rsd.Page("bf", "Bornhuetter–Ferguson", [editor.apriori_block()]),
@@ -235,9 +267,17 @@ def create_quarterly_app(session_path: Path, *, controller: InteractiveSessionCo
 
 
 def run_quarterly_session(session_path: Path, *, port: int = 8050) -> FinalizePayload:
+    triangle, config = load_quarterly(session_path)
+    return run_studio_session(triangle, config, port=port, amount_unit="sample units", portfolio="Quarterly example")
+
+
+def run_studio_session(
+    triangle: Triangle, config: ConfigManager, *, port: int = 8050,
+    amount_unit: str = "input units", portfolio: str | None = None,
+) -> FinalizePayload:
     """Serve locally until Studio hands the current, finalized snapshot to Python."""
     controller = InteractiveSessionController()
-    app = create_quarterly_app(session_path, controller=controller)
+    app = create_studio_app(triangle, config, amount_unit=amount_unit, portfolio=portfolio, controller=controller)
     with make_server("127.0.0.1", port, app.server, threaded=True) as server:
         server.daemon_threads = False  # Let the final callback response finish before closing.
         thread = Thread(target=server.serve_forever)
@@ -255,9 +295,18 @@ def run_quarterly_session(session_path: Path, *, port: int = 8050) -> FinalizePa
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8050)
-    parser.add_argument("--session", type=Path, default=Path("sessions/quarterly-dashboard.yml"))
+    parser.add_argument("--session", type=Path, help="Separate YAML file for the finalized assumptions")
+    parser.add_argument("--config", type=Path, help="Input configuration; defaults to the quarterly example")
+    parser.add_argument("--amount-unit", help="Label for absolute amounts; does not rescale values")
     args = parser.parse_args()
-    finalized = run_quarterly_session(args.session, port=args.port)
+    if args.config is not None and args.session is None:
+        parser.error("--config requires a separate --session file")
+    triangle, config = load_portfolio(args.config or QUARTERLY_CONFIG, args.session or QUARTERLY_SESSION)
+    finalized = run_studio_session(
+        triangle, config, port=args.port,
+        amount_unit=args.amount_unit or ("sample units" if args.config is None else "input units"),
+        portfolio="Quarterly example" if args.config is None else None,
+    )
     print(f"Finalized {finalized.segment}, fit revision {finalized.params_store.request_id}.")
     print(finalized.results_df.head())
 
