@@ -62,6 +62,9 @@ uv run python -m source.app
 
 Open http://127.0.0.1:8050
 
+For the opt-in quarterly frontend built with the standalone Dashboard toolkit, see the
+[Dashboard workspace setup](docs/dashboard-frontend.md). The launch command above remains the legacy launcher.
+
 ## Default input workflow
 
 - The app startup uses the chainladder quarterly sample claims data and the local premium file at `data/quarterly_premium.csv`.
