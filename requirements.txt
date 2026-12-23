@@ -12,6 +12,6 @@ dash
 plotly
 seaborn
 openpyxl
-chainladder
+chainladder==0.10.1
 pytest
 playwright

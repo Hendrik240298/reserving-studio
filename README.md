@@ -20,6 +20,7 @@ The Chainladder tab displays link ratios, loss development factors, and fitted p
 
 ## Documentation (actuary-first)
 
+- [Run calculations without the GUI](docs/headless-core.md)
 - Complete own-data onboarding: `docs/start-with-your-data.md`
 - Integration contract: `docs/integration-contract.md`
 - Quickstart: `docs/actuary-quickstart.md`

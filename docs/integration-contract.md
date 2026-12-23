@@ -1,6 +1,6 @@
 # Integration Contract
 
-This page defines the recommended integration boundary for plugging Reserving Studio into another Python project.
+This page describes plugging the interactive Studio application into another Python project. For calculations without the GUI or Studio checkout, use the [Core wheel](headless-core.md).
 
 ## Preferred contract
 
