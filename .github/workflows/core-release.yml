@@ -60,7 +60,7 @@ jobs:
         run: python packaging/verify_artifacts.py
       - name: Run frozen policy tests and install contracts
         run: |
-          python -m pip install 'pytest==8.4.2'
+          python -m pip install 'pytest==8.4.2' 'chainladder==0.10.1' 'numpy>=1.26,<3' 'pandas>=2,<3' 'PyYAML>=6,<7'
           python -m pytest -q tests/unit/test_studio_calculation_policy.py tests/unit/test_headless_example.py
       - name: Test the wheel in a clean environment without the checkout
         run: python packaging/verify_install.py --wheel-only
