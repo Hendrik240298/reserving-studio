@@ -1,8 +1,10 @@
+import re
 from contextlib import contextmanager
 from threading import Thread
 
 import pytest
-from playwright.sync_api import expect, sync_playwright
+from pandas.testing import assert_frame_equal
+from playwright.sync_api import expect
 from werkzeug.serving import make_server
 
 
@@ -23,12 +25,11 @@ def running_dashboard(app):
         server.server_close()
 
 
-def test_native_dashboard_reacts_to_factor_edit(tmp_path):
+def test_native_dashboard_reacts_to_factor_edit(tmp_path, browser):
     from source.dashboard_frontend import create_quarterly_app
 
     app = create_quarterly_app(tmp_path / "quarterly.yml")
-    with running_dashboard(app) as url, sync_playwright() as pw:
-        browser = pw.chromium.launch()
+    with running_dashboard(app) as url:
         first = browser.new_context(viewport={"width": 1920, "height": 1080})
         page = first.new_page()
         errors = []
@@ -56,10 +57,118 @@ def test_native_dashboard_reacts_to_factor_edit(tmp_path):
         expect(page.get_by_role("columnheader", name="CL ultimate · sample units")).to_be_visible()
         page.get_by_role("link", name="Chainladder", exact=True).click()
         expect(factor).to_have_attribute("title", fitted)
-        isolated = browser.new_context(viewport={"width": 390, "height": 844}).new_page()
+        narrow = browser.new_context(viewport={"width": 390, "height": 844})
+        isolated = narrow.new_page()
         isolated.goto(url + "/#chainladder")
         expect(isolated.locator('[data-edit="drop"][data-uwy="1995"][data-age="12"]')).to_have_attribute("aria-pressed", "false")
         expect(isolated.locator('[data-factor-row="LDF"] td').nth(3)).to_have_attribute("title", baseline)
         assert isolated.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         assert not errors
-        browser.close()
+        first.close()
+        narrow.close()
+
+
+def test_finalize_waits_for_current_fit_and_restores_snapshot(tmp_path, monkeypatch, browser):
+    import source.dashboard_frontend as frontend
+    from source.interactive_session import InteractiveSessionController
+
+
+    session = tmp_path / "quarterly.yml"
+    controller = InteractiveSessionController()
+    actual_fit = frontend.fit_studio
+    successful_fits = []
+
+    def fail_one_draft(triangle, granularity, settings):
+        if ["1995", 15] in settings.get("drops", []):
+            raise ValueError("Synthetic fit failure")
+        successful_fits.append(settings)
+        return actual_fit(triangle, granularity, settings)
+
+    monkeypatch.setattr(frontend, "fit_studio", fail_one_draft)
+    app = frontend.create_quarterly_app(session, controller=controller)
+    context = browser.new_context()
+    try:
+        page = context.new_page()
+        with running_dashboard(app) as url:
+            page.goto(url + "/#results")
+            cell = page.locator('[data-edit="drop"][data-uwy="1995"][data-age="12"]')
+            failing = page.locator('[data-edit="drop"][data-uwy="1995"][data-age="15"]')
+            attach = page.locator('[data-edit="attach"][data-age="24"]')
+            results = page.get_by_role("link", name="Results", exact=True)
+            finalize = page.get_by_role("button", name="Finalize & Continue")
+            expect(finalize).to_be_enabled()
+            page.get_by_role("link", name="Chainladder", exact=True).click()
+            fits = []
+
+            endpoint = re.compile(r"/_dash-update-component(?:\?.*)?$")
+
+            def fit_request(request):
+                return (request.method == "POST" and endpoint.search(request.url)
+                        and request.post_data_json.get("output") == "da-link-ratio-link-ratios--response.data")
+
+            def hold_fit(route):
+                if fit_request(route.request):
+                    fits.append(route)
+                else:
+                    route.continue_()
+
+            page.route(endpoint, hold_fit)
+            cell.click()
+            expect(cell).to_have_attribute("aria-pressed", "true")
+            results.click()
+            expect(finalize).to_be_disabled()
+            assert not session.exists() and not controller.done_event.is_set()
+            page.get_by_role("link", name="Chainladder", exact=True).click()
+            attach.click()
+            results.click()
+            expect(finalize).to_be_disabled()
+            assert len(fits) == 2
+            fits[1].continue_()
+            expect(finalize).to_be_enabled()
+            with page.expect_response(lambda response: fit_request(response.request)):
+                fits[0].continue_()
+            page.unroute(endpoint, hold_fit)
+            page.get_by_role("link", name="Chainladder", exact=True).click()
+            expect(attach).to_have_attribute("aria-pressed", "true")
+            failing.click()
+            results.click()
+            expect(page.get_by_text("Fit failed — previous fit shown.", exact=True).filter(visible=True)).to_be_visible()
+            expect(finalize).to_be_disabled()
+            assert not session.exists() and not controller.done_event.is_set()
+            page.get_by_role("link", name="Chainladder", exact=True).click()
+            failing.click()
+            tail_fit_age = page.locator('[data-edit="fit"][data-age="12"]')
+            tail_fit_age.click()
+            results.click()
+            expect(finalize).to_be_enabled()
+            calls_before_selection = len(successful_fits)
+            method = page.locator('.ag-row[row-id="2006"] [col-id="method"]')
+            method.dblclick()
+            page.locator('.ag-cell-edit-wrapper .ag-select').press("Enter")
+            page.get_by_role("option", name="BF", exact=True).click()
+            expect(method).to_have_text("BF")
+            finalize.click()
+            expect(page.get_by_text("Finalized. You can close this tab.")).to_be_visible()
+            assert len(successful_fits) == calls_before_selection
+            payload = controller.finalized_payload
+            assert payload is not None
+            assert payload.params_store.drop_store == [["1995", 12]]
+            assert payload.params_store.tail_attachment_age == 24
+            assert payload.params_store.tail_fit_period_selection == [12]
+            assert payload.params_store.selected_ultimate_by_uwy["2006"] == "bornhuetter_ferguson"
+            triangle, config = frontend.load_quarterly(session)
+            expected = actual_fit(triangle, config.get_granularity(), config.load_session())
+            assert_frame_equal(payload.results_df, expected.get_results(), check_exact=True)
+
+        with running_dashboard(frontend.create_quarterly_app(session)) as restarted:
+            page.goto(restarted + "/#chainladder")
+            expect(cell).to_have_attribute("aria-pressed", "true")
+            expect(attach).to_have_attribute("aria-pressed", "true")
+            expect(tail_fit_age).to_have_attribute("aria-pressed", "true")
+            expect(page.locator('[data-factor-row="LDF"] td').nth(3)).to_have_attribute(
+                "title", str(expected.get_triangle_heatmap_data()["link_ratios"].loc["LDF", "12-15"]),
+            )
+            results.click()
+            expect(method).to_have_text("BF")
+    finally:
+        context.close()

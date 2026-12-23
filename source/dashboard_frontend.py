@@ -6,22 +6,26 @@ import argparse
 import math
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Thread
 from typing import SupportsFloat, cast
 
 import pandas as pd
 import reserving_studio_dashboard as rsd
 import yaml
+from werkzeug.serving import make_server
 
 from source.app import build_reserving
 from source.claims_collection import ClaimsCollection
 from source.config_manager import ConfigManager
+from source.dashboard_frontend_session import DashboardSession, METHOD, finalize_panel
 from source.input_loader import load_inputs_from_config
+from source.interactive_session import FinalizePayload, InteractiveSessionController
 from source.premium_repository import PremiumRepository
 from source.reserving import Reserving
 from source.triangle import Triangle
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-METHOD = {"CL": "chainladder", "BF": "bornhuetter_ferguson"}
+
 AVERAGES = {"Volume": "volume", "Simple": "simple"}
 CURVES = {"Weibull": "weibull", "Exponential": "exponential", "Inverse power": "inverse_power"}
 
@@ -171,13 +175,14 @@ def _evidence(reserving: Reserving, observed_ages: list[int]) -> rsd.LinkRatioFi
     )
 
 
-def _choice(key: str, label: str, options: dict, value: str) -> rsd.Choice:
+def _choice(key: str, label: str, options: dict, value: str | int) -> rsd.Choice:
     default = next(name for name, mapped in options.items() if mapped == value)
     return rsd.Choice(key, label, tuple(options), default)
 
 
-def create_quarterly_app(session_path: Path):
+def create_quarterly_app(session_path: Path, *, controller: InteractiveSessionController | None = None):
     triangle, config = load_quarterly(session_path)
+    session = DashboardSession(config, controller or InteractiveSessionController())
     settings = config.load_session()
     granularity = config.get_granularity()
     observed = triangle.get_triangle()["incurred"].link_ratio.to_frame()
@@ -188,11 +193,12 @@ def create_quarterly_app(session_path: Path):
     baseline = fit_studio(triangle, granularity, settings)
     years = [str(year)[:4] for year in baseline.get_results().index]
     saved_priors = settings.get("bf_apriori_by_uwy", {})
-    projected = {f"{m} months": m for m in (0, 12, 24, 36, 60)}
+    saved_projection = int(settings.get("tail_projection_months", 0))
+    projected = {f"{m} months": m for m in sorted({0, 12, 24, 36, 60, saved_projection})}
     controls = rsd.LinkRatioControls([
         _choice("average", "Average", AVERAGES, settings.get("average", "volume")),
         _choice("curve", "Tail curve", CURVES, settings.get("tail_curve", "weibull")),
-        _choice("projection", "Tail projection", projected, settings.get("tail_projection_months", 0)),
+        _choice("projection", "Tail projection", projected, saved_projection),
     ], [str(age) for age in ages], {year: float(saved_priors.get(year, 0.6)) for year in years})
 
     def refit(draft: rsd.LinkRatioDraft) -> rsd.LinkRatioFit:
@@ -206,20 +212,41 @@ def create_quarterly_app(session_path: Path):
             "bf_apriori_by_uwy": dict(draft.apriori),
             "selected_ultimate_by_uwy": settings.get("selected_ultimate_by_uwy", {}),
         }
-        return _evidence(fit_studio(triangle, granularity, updated), ages)
+        model = fit_studio(triangle, granularity, updated)
+        return session.record(updated, model, _evidence(model, ages))
 
     editor = rsd.LinkRatioTriangle(
-        surface, editable, _evidence(baseline, ages), refit,
+        surface, editable, session.record(settings, baseline, _evidence(baseline, ages), initial=True), refit,
         initial_drops=[(str(year), str(age)) for year, age in settings.get("drops", [])],
         controls=controls, separate_emergence=True,
     )
-    return rsd.create_app(rsd.Dashboard("Reserving Studio", "Quarterly example", [
+    app = rsd.create_app(rsd.Dashboard("Reserving Studio", "Quarterly example", [
         rsd.Page("data", "Data", [_data_view(triangle)]),
         rsd.Page("chainladder", "Chainladder", [editor]),
         rsd.Page("emergence", "Emergence", [editor.emergence_block()]),
         rsd.Page("bf", "Bornhuetter–Ferguson", [editor.apriori_block()]),
         rsd.Page("results", "Results", [editor.results_block()]),
-    ], valuation=str(triangle.get_triangle().valuation_date.date())))
+    ], valuation=str(triangle.get_triangle().valuation_date.date())), page_panels={"results": finalize_panel()})
+    session.connect(app, settings)
+    return app
+
+
+def run_quarterly_session(session_path: Path, *, port: int = 8050) -> FinalizePayload:
+    """Serve locally until Studio hands the current, finalized snapshot to Python."""
+    controller = InteractiveSessionController()
+    app = create_quarterly_app(session_path, controller=controller)
+    with make_server("127.0.0.1", port, app.server, threaded=True) as server:
+        server.daemon_threads = False  # Let the final callback response finish before closing.
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            print(f"Dashboard running at http://127.0.0.1:{server.server_port}", flush=True)
+            controller.done_event.wait()
+        finally:
+            server.shutdown()
+            thread.join()
+    assert controller.finalized_payload is not None
+    return controller.finalized_payload
 
 
 def main() -> None:
@@ -227,7 +254,9 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8050)
     parser.add_argument("--session", type=Path, default=Path("sessions/quarterly-dashboard.yml"))
     args = parser.parse_args()
-    create_quarterly_app(args.session).run(host="127.0.0.1", port=args.port, debug=False)
+    finalized = run_quarterly_session(args.session, port=args.port)
+    print(f"Finalized {finalized.segment}, fit revision {finalized.params_store.request_id}.")
+    print(finalized.results_df.head())
 
 
 if __name__ == "__main__":
