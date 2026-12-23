@@ -131,7 +131,7 @@ class ReservingService:
                 {
                     "uwy": uwy,
                     "incurred_display": f"{incurred:,.0f}",
-                    "premium_display": f"{premium:,.0f}",
+                    "premium_display": "N/A" if pd.isna(premium) else f"{premium:,.0f}",
                     "incurred_loss_ratio_display": incurred_lr_display,
                     "cl_ultimate_display": f"{cl_ultimate:,.2f}",
                     "cl_loss_ratio_display": cl_lr_display,
