@@ -1,101 +1,42 @@
 # Testing Guide
 
-## Scope
-
-- `tests/e2e/` contains deterministic browser E2E tests for the Dash reserving UI.
-- `tests/unit/` contains fast unit tests for app input workflow, domain adapters, interactive session payloads, and plotting/presentation helpers.
-- The tests run against a temporary config/session setup and do not modify your normal `sessions/` files.
-
-## Prerequisites
+Use the [Studio environment](README.md#get-started) with Python 3.12+ and the pinned Dashboard release. Install Chromium for browser tests:
 
 ```bash
-uv pip install -r requirements.txt
-uv run python -m playwright install chromium
+python -m pip install -r requirements.txt
+python -m playwright install chromium --only-shell
 ```
 
-## Run tests
-
-- Full unit suite:
+## Run application tests
 
 ```bash
-uv run python -m pytest tests/unit -q
+python -m pytest -q tests/unit tests/e2e
 ```
 
-- Single unit test:
+The suites use example/test data and temporary sessions. The unit suite includes exact raw result, emergence and triangle comparisons for baseline and changed quarterly assumptions. Browser tests cover the default module launcher and finalization, native controls, recalculation, stale-result handling, method selection, session restore and the annual CLRD example. The suite also exercises legacy browser compatibility.
+
+For a focused browser run:
 
 ```bash
-uv run python -m pytest tests/unit/test_plot_builders.py::test_plot_triangle_heatmap_clean_returns_figure_and_payload -q
+python -m pytest -q tests/e2e/test_dashboard_frontend_e2e.py
+python -m pytest -q tests/e2e/test_dashboard_e2e.py
 ```
 
-- Full dashboard E2E suite:
+On failures involving the shared browser fixtures, inspect the screenshots or traces in `tests/artifacts/e2e/`:
 
 ```bash
-uv run python -m pytest tests/e2e -m e2e -q
+python -m playwright show-trace tests/artifacts/e2e/<test_name>.zip
 ```
 
-- Single test:
+The default launcher subprocess also records `launcher.log` in its pytest temporary directory. If changing app plumbing or shared Python code, run the relevant unit and real-browser regressions before reporting results.
+
+## Manual loopback checks
 
 ```bash
-uv run python -m pytest tests/e2e/test_dashboard_e2e.py::test_drop_updates_emergence_and_results -q
+python -m source.app
+python -m source.app --config examples/config_clrd.yml --session sessions/clrd-dashboard.yml
 ```
 
-## Current E2E coverage
+Run the commands one at a time (or give them different `--port` values). In **Results**, click **Finalize & Continue** and check for the finalized segment and numeric results preview. Relaunch with the same session file to confirm restore. See [the legacy launcher](README.md#legacy-gui) for the previous GUI and its examples.
 
-- Drop selection in chainladder heatmap updates both emergence and results plots.
-- Editing Bornhuetter-Ferguson apriori values updates results output.
-- Results method selection styling/behavior remains stable across table state changes.
-
-## Current unit coverage
-
-- `ClaimsCollection` validation behavior, including explicit `id` requirement for claim-level methods.
-- `PremiumRepository` normalization for UWY-level premium and cumulative premium triangle input.
-- App input pipeline wiring (`build_sample_triangle`) through claims/premium repositories.
-- Interactive session payload contracts (`ParamsStoreSnapshot`, `ResultsStoreSnapshot`, controller finalize flow).
-- Heatmap core cache key determinism and change detection.
-- Numeric formatting and customdata shape generation.
-- Heatmap core payload and dropped-cell masking behavior.
-- Figure contract checks for data triangle table, emergence chart, results table, and clean heatmap rendering.
-
-## Scripted interactive workflow check
-
-- To validate the script-driven workflow (manual read -> GUI -> finalize -> script continuation):
-
-```bash
-uv run python examples/run_quarterly_interactive.py
-uv run python examples/run_clrd_interactive.py
-```
-
-- The scripts use separate example configs: `examples/config_quarterly.yml` and `examples/config_clrd.yml`.
-- Use `granularity` in each config to switch between quarterly and yearly aggregation.
-- The CLRD script still defaults to `workflow.clrd_lob: comauto`.
-
-- In the app, open Results and click **Finalize & Continue**.
-- The script should resume and print finalized segment, selected methods by UWY, and top rows of numeric results.
-
-- SQL template workflow check (requires a reachable SQL Server and `pyodbc`):
-
-```bash
-uv run python examples/run_sql_interactive.py
-```
-
-- The SQL query templates are in `examples/sql/` and are referenced by `examples/config_sql_template.yml`.
-- SQL connection settings are configured in YAML (`driver`, `server`, `database`, `trusted_connection`).
-
-## Failure artifacts
-
-- On E2E test failure, Playwright artifacts are written to `tests/artifacts/e2e/`:
-  - `<test_name>.png` full-page screenshot
-  - `<test_name>.zip` Playwright trace
-
-Open traces with:
-
-```bash
-uv run python -m playwright show-trace tests/artifacts/e2e/<test_name>.zip
-```
-
-## AI workflow recommendation
-
-- After any code change touching `source/app.py`, `source/dashboard.py`, `source/reserving.py`, `source/triangle.py`, or `source/presentation/*.py`, run the relevant unit tests first (`tests/unit`).
-- After any code change touching interactive workflow files (`source/app.py`, `source/dashboard.py`, `source/reserving.py`, `source/triangle.py`), run at least the impacted E2E test(s).
-- If the impacted set is unclear, run the full `tests/e2e` suite.
-- If a test fails, include artifact paths from `tests/artifacts/e2e/` in the report and summarize the failing step.
+Core installation contracts are separate from the application tests: they run against built artifacts in clean environments, not from an unqualified repository-root `pytest`. Follow the commands in [the Core distribution workflow](.github/workflows/core-release.yml).

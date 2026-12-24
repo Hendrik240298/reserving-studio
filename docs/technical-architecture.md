@@ -1,6 +1,7 @@
 # Technical Architecture Guide
 
 This document is the developer-oriented reference for the local `source/` application.
+See [Studio Dashboard workspace](dashboard-frontend.md#implementation-boundary) for the default renderer and its finalization contract. The sync services and detailed callback diagrams below describe the retained legacy renderer.
 
 It explains:
 
@@ -18,23 +19,23 @@ Primary entrypoint: `source/app.py`.
 Supported execution modes:
 
 1. **Default local app mode**
-   - command: `uv run python -m source.app`
-   - flow: sample data -> reserving objects -> Dash UI
+   - command: `python -m source.app`
+   - flow: quarterly example -> Core triangle and model -> Studio Dashboard workspace
 2. **Scripted interactive mode**
-   - build or load custom dataframes
-   - initialize `ClaimsCollection` and `PremiumRepository`
-   - build `Reserving` from those domain objects
-   - run UI in background thread via `run_interactive_session(...)`
-   - consume finalized payload in script
+   - prepare a `Triangle` from `ClaimsCollection` and `PremiumRepository`
+   - run `source.dashboard_frontend.run_studio_session(triangle, config)` and consume the finalized payload in the script
+   - `source.app.run_interactive_session(...)` remains the fitted-model API for the legacy UI
 3. **Config-driven input mode**
-   - load claims/premium from CSV or SQL through `source/input_loader.py`
-   - typically used by `examples/run_*_interactive.py`
+   - pass `--config` and `--session` to `python -m source.app`
+   - uses the existing Core input loader for claims and premium from CSV or SQL
 
 ## 2) Module map (local app)
 
 - `source/app.py`
-  - orchestration helpers and executable `main()`
-  - builds workflow and launches dashboard
+  - shared workflow builders, legacy Python entry points and executable `main()`
+  - CLI delegates to `source/dashboard_frontend.py`
+- `source/dashboard_frontend.py` and `source/dashboard_frontend_session.py`
+  - default workspace composition, settings-to-fit adapter, finalization and raw result handoff
 - `source/config_manager.py`
   - YAML config/session interface (single persistence boundary)
   - session versioning and atomic writes
@@ -53,7 +54,7 @@ Supported execution modes:
 - `source/reserving.py`
   - reserving engine wrapper (development, tail, BF, result assembly)
 - `source/dashboard.py`
-  - Dash UI composition and callback wiring
+  - legacy Dash UI composition and callback wiring
 - `source/interactive_session.py`
   - typed snapshot/finalize payload contracts for script-driven workflows
 - `source/presentation/plot_builders.py`

@@ -19,15 +19,15 @@ Use this as a fast lookup: error/symptom -> likely cause -> fix -> technical loc
 | `apriori must be >= 0` (or not numeric) | Invalid BF apriori input | Supply numeric non-negative factors | `source/reserving.py`, `source/services/params_service.py` |
 | `Missing BF apriori factors for origins` | BF mapping does not cover all required origins | Provide complete per-UWY mapping | `source/reserving.py` |
 | `Results not available. Call reserve() first` | Accessing outputs before model execution | Ensure recalculation/reserve runs before reading outputs | `source/reserving.py` |
-| App appears to reuse stale assumptions | Session file reused across different portfolios/scenarios | Use unique `segment` and `session.path` per scenario | `source/config_manager.py`, `config.yml` |
-| Other tabs do not update after change | Browser sync message not emitted/received or stale version ignored | Verify `sync_version` increments and same segment is used | `source/services/session_sync_service.py`, `assets/tab_sync.js`, `docs/cross-tab-sync.md` |
+| App appears to reuse stale assumptions | Session file reused across different portfolios/scenarios | Use a unique `segment` and `--session` file per scenario | `source/dashboard_frontend.py`, `source/dashboard_frontend_session.py` |
+| Other legacy GUI tabs do not update after change | Browser sync message not emitted/received or stale version ignored | Verify `sync_version` increments and same segment is used | `source/services/session_sync_service.py`, `assets/tab_sync.js`, `docs/cross-tab-sync.md` |
 | Session YAML parse errors on startup | Corrupted YAML file | App auto-quarantines file; recreate assumptions | `source/config_manager.py` |
 | Interactive script waits forever | Finalize action not triggered in UI | Click Finalize or set timeout for `run_interactive_session` | `source/app.py`, `source/interactive_session.py` |
 | `Interactive session did not finalize before timeout` | Timeout too short for review cycle | Increase `timeout_seconds` or set `None` | `source/app.py` |
 
 ## Quick diagnostic sequence
 
-1. Confirm config path: `RESERVING_CONFIG` or `config.yml`.
+1. Confirm the `--config` and `--session` paths. If no config is supplied, Studio loads the quarterly example.
 2. Validate claims/premium schemas and date coercion with a pre-check script.
 3. Confirm session isolation (`segment`, `session.path`).
 4. Re-run app and inspect exact raised message.

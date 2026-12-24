@@ -1,29 +1,29 @@
 # Studio Dashboard workspace
 
-This opt-in frontend uses the **Reserving Studio Dashboard 0.5.0** toolkit to review a configured portfolio. It opens the repository's quarterly example by default. The legacy `python -m source.app` and `python examples/run_quarterly_interactive.py` launchers are unchanged. This branch is not a GUI cutover.
+`python -m source.app` opens the Studio workspace built with the **Reserving Studio Dashboard 0.5.0** toolkit. It loads the repository's quarterly example by default; `python -m source.dashboard_frontend` remains an alias with the same options.
 
 ## Run locally
 
-Use Python 3.12 or newer. `requirements-dashboard.txt` installs the Reserving Studio Dashboard 0.5.0 wheel from the [v0.5.0 release](https://github.com/Hendrik240298/reserving-studio-dashboard/releases/tag/v0.5.0). From the Studio checkout with your virtual environment active:
+Use Python 3.12 or newer. `requirements.txt` installs the Reserving Studio Dashboard 0.5.0 wheel from the [v0.5.0 release](https://github.com/Hendrik240298/reserving-studio-dashboard/releases/tag/v0.5.0). From the Studio checkout with your virtual environment active:
 
 ```sh
-python -m pip install -r requirements-dashboard.txt
-python -m source.dashboard_frontend --session sessions/quarterly-dashboard.yml
+python -m pip install -r requirements.txt
+python -m source.app
 ```
 
 Open `http://127.0.0.1:8050`. Use `--port` for a different loopback port. Data shows the incurred or premium triangle on either basis. Chainladder supports cell and UWY exclusions, average, tail curve and projection choices, and fit/attachment ages. The Emergence chart retains the legacy Chainladder-ultimate denominator. BF allows editing expected loss ratios by UWY. Results can switch basis and which estimate is selected by UWY without fitting again. Amounts use the sample's native units; relative Results are divided by positive premium.
 
-**Finalize & Continue** saves the applied assumptions and selected methods, returns a `FinalizePayload` with the raw numeric frames to Python, and stops the local server. On restart, the given YAML file restores the finalized assumptions and refits the configured input. Unfinalized edits and presentation choices such as Results basis are not saved. Use a distinct session file per portfolio and valuation; the frontend refuses a saved session labeled for a different segment. Use distinct session paths for concurrent launcher processes. This is a single-user, single-process loopback tool, not a hosted service.
+**Finalize & Continue** saves the applied assumptions and selected methods, returns a `FinalizePayload` with a raw numeric `results_df` to Python, and stops the local server. The quarterly example uses `sessions/quarterly-dashboard.yml` unless you pass `--session`. On restart, that YAML restores the finalized assumptions and refits the configured input. Unfinalized edits and presentation choices such as Results basis are not saved. Use a distinct session file per portfolio, valuation and launcher process; the frontend refuses a saved session labeled for a different segment. This is a single-user, single-process loopback tool, not a hosted service.
 
 ## Use another portfolio
 
 Pass the same kind of input configuration as the legacy workflow, plus a separate Dashboard session file. For example, run the annual CLRD example:
 
 ```sh
-python -m source.dashboard_frontend --config examples/config_clrd.yml --session sessions/clrd-dashboard.yml
+python -m source.app --config examples/config_clrd.yml --session sessions/clrd-dashboard.yml
 ```
 
-Run from the Studio checkout. Relative input paths follow the existing Studio loader convention (relative to the project root). The launcher leaves the input configuration unchanged. `--amount-unit` labels the raw amounts without rescaling them. The workbench also accepts an already prepared Core triangle via `create_studio_app(triangle, config, ...)` or `run_studio_session(triangle, config, ...)`. Neither launch path requires a model provider.
+Run from the Studio checkout. Relative input paths follow the existing Studio loader convention (relative to the project root). The launcher does not use `RESERVING_CONFIG`; it takes an explicit `--config` with a distinct `--session` and leaves the input YAML unchanged. `--amount-unit` labels the raw amounts without rescaling them. The workbench also accepts an already prepared Core triangle via `create_studio_app(triangle, config, ...)` or `run_studio_session(triangle, config, ...)`. Neither launch path requires a model provider.
 
 ## Implementation boundary
 
@@ -40,12 +40,8 @@ python -m pytest -q tests/unit tests/e2e
 
 The quarterly tests compare raw results, emergence and fitted triangle data to the legacy numerical path before and after changed assumptions. Chromium tests cover native rendering, factor edits, isolated browser contexts, pending/superseded/failed fit handling, method selection, finalization and restart. The annual CLRD browser test also checks that the finalized raw results match the legacy numerical path and that the exclusion is restored after restart.
 
-## Status
+## Validation and legacy fallback
 
-This opt-in frontend uses the public Dashboard 0.5.0 restore and applied-state hooks. It is not a GUI cutover; the legacy launchers remain available.
+The quarterly and CLRD checks cover example portfolios, not production data, deployment or full legacy feature parity. The legacy GUI is still available on the [`legacy` branch](../README.md#legacy-gui) for workflows such as its dedicated AvE tab. Do not share session files between the two GUIs.
 
-## Before making this the default
-
-1. Compare one approved representative snapshot with the legacy path using the same inputs and assumptions. Check raw results and displayed units/missing values, and measure click-to-mark versus click-to-current-fit before adding batching. Keep the older launcher as a fallback.
-2. Keep the toolkit version pinned and repeat the stale-result and finalization tests against the installed wheel whenever updating it. The opt-in frontend currently uses public 0.5.0 hooks.
-3. Qualify the actual runtime. If the Python launcher runs on Windows, smoke-test installation, launch, file paths and session persistence there. If Windows is only a browser client, test the supported browser and layout; a separate Windows Python run is not a frontend release gate. A shared hosted service would be a separate deployment and session model, not an option on this loopback launcher.
+Before relying on the workspace for a production workflow, validate an approved representative snapshot, its raw results and displayed units, and the actual browser and Python environment you plan to use. Repeat the stale-result and finalization tests against the installed wheel when updating the toolkit.

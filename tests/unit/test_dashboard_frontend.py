@@ -6,7 +6,6 @@ import pytest
 from pandas.testing import assert_frame_equal
 
 from source.app import build_reserving
-pytest.importorskip("reserving_studio_dashboard")
 
 
 @pytest.mark.parametrize("drops", [[], [["1995", 12]]])

@@ -1,67 +1,22 @@
 # Actuary Quickstart
 
-This guide gets you from clone to a working reserving UI quickly.
-
-If you want the full own-data onboarding (data preparation, config patterns, and roadblocks), start with `docs/start-with-your-data.md`.
-If you want the preferred integration handoff for another project, see `docs/integration-contract.md`.
-
-## 1) Install and start
+Follow the [installation steps](../README.md#get-started) from the repository root, then start Studio:
 
 ```bash
-uv venv
-source .venv/bin/activate
-uv pip install -r requirements.txt
-uv run python -m source.app
+python -m source.app
 ```
 
-Open `http://127.0.0.1:8050`.
+Open <http://127.0.0.1:8050>. The app loads chainladder's quarterly example claims and the repository's example premium from `data/quarterly_premium.csv`.
 
-## 2) What loads by default
+1. In **Data**, inspect incurred and premium on a cumulative or incremental basis.
+2. In **Chainladder**, adjust link-ratio exclusions, the average and tail settings. Inspect the effect in **Emergence**.
+3. In **Bornhuetter–Ferguson**, review expected loss ratios by UWY.
+4. In **Results**, compare estimates, switch between absolute and relative views, and choose CL or BF by UWY. Click **Finalize & Continue** to save applied assumptions, print a numeric results preview and stop the server. Restarting restores `sessions/quarterly-dashboard.yml`.
 
-- Claims: chainladder quarterly sample claims.
-- Premium: `data/quarterly_premium.csv`.
-- Config: `config.yml` (or `RESERVING_CONFIG` if set).
-- Session state: file in `sessions/` for the active segment.
-
-## 3) Basic actuarial workflow in the UI
-
-1. **Data tab**: inspect claims and premium triangles.
-2. **Chainladder tab**: adjust drops/averaging/tail assumptions.
-3. **Bornhuetter-Ferguson tab**: set apriori factors by UWY.
-4. **Results tab**: compare outcomes and set selected method by UWY.
-
-The UI recalculates on updates and persists parameters in the session YAML.
-
-## 4) Finalize from script-driven mode
-
-If you launch from an example script, click **Finalize & Continue** in Results.
-The script resumes with finalized payloads and a numeric results dataframe.
-
-The recommended script flow is:
-
-1. load dataframes
-2. initialize `ConfigManager`, `ClaimsCollection`, and `PremiumRepository`
-3. pass those objects into `build_workflow_from_collections(...)`
-4. run the interactive session
-
-Example launchers:
+Try a second example with different development ages and a separate session:
 
 ```bash
-uv run python examples/run_quarterly_interactive.py
-uv run python examples/run_clrd_interactive.py
-uv run python examples/run_sql_interactive.py
+python -m source.app --config examples/config_clrd.yml --session sessions/clrd-dashboard.yml
 ```
 
-## 5) Most common first issues
-
-- Missing Playwright browser (for E2E tests only):
-
-```bash
-uv run python -m playwright install chromium
-```
-
-- Wrong config path: set `RESERVING_CONFIG` explicitly.
-
-```bash
-RESERVING_CONFIG=config.yml uv run python -m source.app
-```
+Set `--port` if port 8050 is in use. For another portfolio, see [Start with your own data](start-with-your-data.md). For Python integration, see the [integration contract](integration-contract.md). The [legacy GUI](../README.md#legacy-gui) has a separate launcher and session files.

@@ -10,9 +10,7 @@ The reserving workflow should start from three initialized objects:
 2. `ClaimsCollection`
 3. `PremiumRepository`
 
-Once those objects exist and contain the intended data, pass them into:
-
-- `source.app.build_workflow_from_collections(...)`
+Build the triangle with `Triangle.from_claims(claims, premium)` and pass it with the config to `source.dashboard_frontend.run_studio_session(...)`.
 
 This keeps responsibilities explicit:
 
@@ -29,16 +27,14 @@ Use this sequence in external integrations:
 2. initialize `ConfigManager`
 3. initialize `ClaimsCollection`
 4. initialize `PremiumRepository`
-5. call `build_workflow_from_collections(...)`
-6. launch or run the interactive session
+5. build a `Triangle`
+6. run the Studio workspace and finalize in Results
 
 ```python
-from source.app import build_workflow_from_collections, run_interactive_session
-from source.claims_collection import ClaimsCollection
-from source.config_manager import ConfigManager
-from source.premium_repository import PremiumRepository
+from reserving_studio_core import ClaimsCollection, ConfigManager, PremiumRepository, Triangle
+from source.dashboard_frontend import run_studio_session
 
-
+# Supply input metadata and a dedicated Dashboard session.path in your YAML.
 config = ConfigManager.from_yaml("config.yml")
 
 claims = ClaimsCollection(
@@ -47,17 +43,14 @@ claims = ClaimsCollection(
 )
 premium = PremiumRepository.from_dataframe(config, premium_df)
 
-reserving = build_workflow_from_collections(
-    claims=claims,
-    premium=premium,
-    config=config,
-)
-
-finalized = run_interactive_session(
-    reserving,
-    config=config,
-)
+triangle = Triangle.from_claims(claims, premium)
+finalized = run_studio_session(triangle, config)
+results = finalized.results_df
 ```
+
+For config-driven loading, use the [CLI](dashboard-frontend.md#use-another-portfolio) or call `source.dashboard_frontend.load_portfolio(config_path, session_path)` with two distinct paths before calling `run_studio_session`.
+
+Existing `source.app.build_workflow_from_collections(...)` and `build_workflow_from_dataframes(...)` callers still receive a fitted `Reserving` object. `source.app.run_interactive_session(...)` and `launch_dashboard(...)` keep their legacy fitted-model interface and open the [legacy GUI](../README.md#legacy-gui).
 
 ## Why this is the preferred boundary
 
@@ -121,7 +114,7 @@ This is the target case.
 - let your own repository layer fetch and shape data
 - build `ClaimsCollection` from your claims dataframe
 - build `PremiumRepository` from your premium dataframe
-- pass those objects into `build_workflow_from_collections(...)`
+- build a `Triangle` from those objects
 
 ### B) Your project only has raw dataframes
 
@@ -131,11 +124,8 @@ This is the target case.
 
 ### C) You want config-driven CSV or SQL loading inside Reserving Studio
 
-- use `source.input_loader.load_inputs_from_config(...)`
-- then initialize `ClaimsCollection` and `PremiumRepository`
-- then call `build_workflow_from_collections(...)`
-
-This is the pattern now used by the example runners.
+- use `source.dashboard_frontend.load_portfolio(config_path, session_path)` to load the triangle and config in one step
+- call `run_studio_session(triangle, config)` to receive the finalized payload
 
 ## Non-goals of the integration contract
 

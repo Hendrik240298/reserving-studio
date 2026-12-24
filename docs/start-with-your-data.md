@@ -2,7 +2,7 @@
 
 This is the end-to-end guide for a first-time user who wants to run Reserving Studio on real portfolio data.
 
-If you want the exact object-level handoff expected by the app, see `docs/integration-contract.md`.
+For Python handoff, see the [integration contract](integration-contract.md). Validate the inputs and results for your portfolio before relying on them; the shipped browser checks use example portfolios.
 
 It covers:
 
@@ -13,18 +13,18 @@ It covers:
 
 ## 1) Prerequisites
 
-From repository root:
+From the repository root with Python 3.12 or newer:
 
 ```bash
-uv venv
+python -m venv .venv
 source .venv/bin/activate
-uv pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 Run app (default sample) once to confirm environment:
 
 ```bash
-uv run python -m source.app
+python -m source.app
 ```
 
 Open `http://127.0.0.1:8050`.
@@ -147,16 +147,15 @@ workflow:
       #   underwriting_year: uw_year
       #   valuation_date: period
       #   earned_premium: Premium_selected
-
-session:
-  path: sessions/my_portfolio_q.yml
 ```
 
 Run app with this config:
 
 ```bash
-RESERVING_CONFIG=examples/config_my_portfolio.yml uv run python -m source.app
+python -m source.app --config examples/config_my_portfolio.yml --session sessions/my_portfolio_q-dashboard.yml
 ```
+
+`--session` names a separate file for the applied assumptions. It must not be the input YAML or an old GUI session. Studio uses this explicit path instead of any `session.path` in the input YAML.
 
 ## 5) Configure SQL input (template path)
 
@@ -174,7 +173,7 @@ Important fields:
 Run:
 
 ```bash
-uv run python examples/run_sql_interactive.py
+python -m source.app --config examples/config_sql_template.yml --session sessions/sql-dashboard.yml
 ```
 
 ## 6) Python-script path (best for custom ETL and explicit integration control)
@@ -182,15 +181,10 @@ uv run python examples/run_sql_interactive.py
 If you already load/clean data in Python, use this pattern:
 
 ```python
-from source.app import (
-    build_workflow_from_collections,
-    create_interactive_session_controller,
-    run_interactive_session,
-)
-from source.claims_collection import ClaimsCollection
-from source.config_manager import ConfigManager
-from source.premium_repository import PremiumRepository
+from reserving_studio_core import ClaimsCollection, ConfigManager, PremiumRepository, Triangle
+from source.dashboard_frontend import run_studio_session
 
+# For the Python path, include a dedicated Dashboard session.path in this YAML.
 config = ConfigManager.from_yaml("examples/config_my_portfolio.yml")
 
 # claims_df and premium_df prepared by your own ETL
@@ -200,26 +194,14 @@ claims = ClaimsCollection(
 )
 premium = PremiumRepository.from_dataframe(config, premium_df)
 
-reserving = build_workflow_from_collections(
-    claims=claims,
-    premium=premium,
-    config=config,
-)
-
-controller = create_interactive_session_controller()
-finalized = run_interactive_session(
-    reserving,
-    config=config,
-    controller=controller,
-    port=8050,
-    timeout_seconds=None,
-)
+triangle = Triangle.from_claims(claims, premium)
+finalized = run_studio_session(triangle, config)
 
 results_df = finalized.results_df
 params = finalized.params_store
 ```
 
-If you prefer a shorter shortcut, `build_workflow_from_dataframes(...)` is still available, but the explicit object-driven flow is the recommended integration contract for other projects.
+For numerical workflows without the UI, see [Reserving Studio Core](headless-core.md). Existing `source.app.build_workflow_from_collections(...)` and `build_workflow_from_dataframes(...)` callers can keep using those builders.
 
 ## 7) First-session workflow in the UI
 
@@ -230,7 +212,7 @@ Recommended sequence:
 3. **Chainladder tab**: review average and tail settings.
 4. **Bornhuetter-Ferguson tab**: set apriori by UWY if needed.
 5. **Results tab**: compare CL vs BF and set selected method by UWY.
-6. **Finalize & Continue** (when script-driven) to pass output to downstream code.
+6. **Finalize & Continue** saves the applied session and passes raw results to the caller.
 
 ## 8) Roadblocks and fixes
 
@@ -286,7 +268,7 @@ Cause: sharing same segment/session path across different portfolios.
 
 Fix:
 
-- assign unique `segment` and `session.path` per portfolio/scenario
+- assign a unique `segment` and `--session` file per portfolio/scenario (`session.path` for Python integrations)
 
 ## 9) Reproducibility checklist (recommended)
 

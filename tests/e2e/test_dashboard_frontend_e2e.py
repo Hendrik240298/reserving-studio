@@ -1,16 +1,20 @@
+import os
 import re
+import subprocess
+import sys
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Thread
 
 import pytest
+import yaml
 from pandas.testing import assert_frame_equal
 from playwright.sync_api import expect
 from werkzeug.serving import make_server
 
 
 pytestmark = pytest.mark.e2e
-pytest.importorskip("reserving_studio_dashboard")
 
 
 @contextmanager
@@ -24,6 +28,50 @@ def running_dashboard(app):
         server.shutdown()
         thread.join(timeout=5)
         server.server_close()
+
+
+def test_default_module_launches_studio_and_finalizes(tmp_path, browser):
+    repo_root = Path(__file__).resolve().parents[2]
+    env = {**os.environ, "PYTHONPATH": str(repo_root)}
+    env.pop("RESERVING_CONFIG", None)
+    log_path = tmp_path / "launcher.log"
+    with browser.new_context() as context, log_path.open("w", encoding="utf-8") as log, subprocess.Popen(
+        [sys.executable, "-m", "source.app", "--port", "0"],
+        cwd=tmp_path, env=env, stdout=log, stderr=subprocess.STDOUT,
+    ) as process:
+        try:
+            deadline = time.monotonic() + 30
+            ready = None
+            output = ""
+            while time.monotonic() < deadline:
+                output = log_path.read_text(encoding="utf-8")
+                ready = re.search(r"^Dashboard running at (http://127\.0\.0\.1:[1-9]\d*)$", output, re.M)
+                if ready or process.poll() is not None or "Dash is running on" in output:
+                    break
+                time.sleep(0.1)
+            assert ready, f"Studio launcher did not announce a loopback URL:\n{output}"
+
+            page = context.new_page()
+            page.goto(ready[1], timeout=15_000)
+            expect(page.get_by_role("heading", name="Incurred · Cumulative")).to_be_visible()
+            page.get_by_role("link", name="Results", exact=True).click()
+            expect(page.get_by_role("columnheader", name="CL ultimate · sample units")).to_be_visible()
+            finalize = page.get_by_role("button", name="Finalize & Continue")
+            expect(finalize).to_be_enabled()
+            finalize.click()
+            expect(page.get_by_text("Finalized. You can close this tab.")).to_be_visible()
+            assert process.wait(timeout=10) == 0, log_path.read_text(encoding="utf-8")
+            assert "Finalized quarterly, fit revision 0." in log_path.read_text(encoding="utf-8")
+            session = tmp_path / "sessions/quarterly-dashboard.yml"
+            assert yaml.safe_load(session.read_text(encoding="utf-8"))["segment"] == "quarterly"
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
 
 
 def test_native_dashboard_reacts_to_factor_edit(tmp_path, browser):

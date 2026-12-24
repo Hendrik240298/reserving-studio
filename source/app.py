@@ -486,6 +486,7 @@ def launch_dashboard(
     debug: bool = False,
     port: int = 8050,
 ) -> Dashboard:
+    """Launch the legacy renderer for callers with a fitted model."""
     from source.dashboard import Dashboard
 
     dashboard = Dashboard(reserving, config=config, controller=controller)
@@ -519,6 +520,7 @@ def run_interactive_session(
     timeout_seconds: float | None = None,
     debug: bool = False,
 ) -> FinalizePayload:
+    """Run the legacy renderer and return its finalized payload to Python."""
     from source.dashboard import Dashboard
 
     active_controller = controller or create_interactive_session_controller()
@@ -543,10 +545,10 @@ def load_config() -> ConfigManager | None:
 
 
 def main() -> None:
-    config = load_config()
-    triangle = build_sample_triangle()
-    reserving = build_reserving(triangle, config=config)
-    launch_dashboard(reserving, config=config)
+    """Launch the Studio Dashboard workspace without changing the Python API."""
+    from source.dashboard_frontend import main as launch_studio
+
+    launch_studio()
 
 
 if __name__ == "__main__":
