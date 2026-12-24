@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: reserving-studio-showcase
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-showcase.txt
+    startCommand: gunicorn --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT showcase_app:app
+    healthCheckPath: /_dash-layout
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.9

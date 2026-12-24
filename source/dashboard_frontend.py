@@ -30,6 +30,7 @@ from source.interactive_session import FinalizePayload, InteractiveSessionContro
 REPO_ROOT = Path(__file__).resolve().parents[1]
 QUARTERLY_CONFIG = REPO_ROOT / "examples/config_quarterly.yml"
 QUARTERLY_SESSION = Path("sessions/quarterly-dashboard.yml")
+SHOWCASE_SESSION = REPO_ROOT / "sessions/showcase.yml"
 
 AVERAGES = {"Volume": "volume", "Simple": "simple"}
 CURVES = {"Weibull": "weibull", "Exponential": "exponential", "Inverse power": "inverse_power"}
@@ -198,11 +199,22 @@ def _choice(key: str, label: str, options: dict, value: str | int) -> rsd.Choice
     return rsd.Choice(key, label, tuple(options), default)
 
 
-def create_quarterly_app(session_path: Path, *, controller: InteractiveSessionController | None = None):
+def create_quarterly_app(
+    session_path: Path,
+    *,
+    controller: InteractiveSessionController | None = None,
+    show_finalize: bool = True,
+):
     triangle, config = load_quarterly(session_path)
     return create_studio_app(
         triangle, config, amount_unit="sample units", portfolio="Quarterly example", controller=controller,
+        show_finalize=show_finalize,
     )
+
+
+def create_showcase_app():
+    """Build the synthetic workspace without persistence or the finalize action."""
+    return create_quarterly_app(SHOWCASE_SESSION, show_finalize=False)
 
 
 def create_studio_app(
@@ -212,6 +224,7 @@ def create_studio_app(
     amount_unit: str = "input units",
     portfolio: str | None = None,
     controller: InteractiveSessionController | None = None,
+    show_finalize: bool = True,
 ):
     """Compose a local workspace from a prepared triangle and its session config."""
     session = DashboardSession(config, controller or InteractiveSessionController())
@@ -273,8 +286,11 @@ def create_studio_app(
         rsd.Page("emergence", "Emergence", [editor.emergence_block()]),
         rsd.Page("bf", "Bornhuetter–Ferguson", [editor.apriori_block()]),
         rsd.Page("results", "Results", [editor.results_block()]),
-    ], valuation=str(triangle.get_triangle().valuation_date.date())), page_panels={"results": finalize_panel()})
-    session.connect(app, editor)
+    ], valuation=str(triangle.get_triangle().valuation_date.date())),
+        page_panels={"results": finalize_panel()} if show_finalize else None,
+    )
+    if show_finalize:
+        session.connect(app, editor)
     return app
 
 

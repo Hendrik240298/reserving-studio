@@ -46,6 +46,20 @@ def test_dashboard_serves_native_editor_and_keeps_legacy_launcher(tmp_path):
     assert Path("examples/run_quarterly_interactive.py").is_file()
 
 
+def test_showcase_omits_finalize_action(tmp_path):
+    from source.dashboard_frontend import create_quarterly_app, create_showcase_app
+
+    showcase = create_showcase_app()
+    layout = showcase.server.test_client().get("/_dash-layout").get_data(as_text=True)
+    assert "Finalize & Continue" not in layout
+    assert "studio-finalize" not in layout
+    assert "da-fit-controls" in layout and "Expected loss ratio" in layout
+
+    interactive = create_quarterly_app(tmp_path / "quarterly.yml")
+    interactive_layout = interactive.server.test_client().get("/_dash-layout").get_data(as_text=True)
+    assert "Finalize & Continue" in interactive_layout
+
+
 def test_dashboard_frontend_uses_core_without_importing_legacy_gui(tmp_path):
     script = """
 import sys
