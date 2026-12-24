@@ -54,3 +54,20 @@ def test_wait_for_finalize_raises_on_failure() -> None:
 
     with pytest.raises(RuntimeError, match="Interactive session failed"):
         wait_for_finalize(controller, timeout_seconds=0.2)
+
+
+def test_legacy_script_api_returns_finalized_payload(monkeypatch) -> None:
+    from source.app import build_reserving, build_sample_triangle, run_interactive_session
+    from source.dashboard import Dashboard
+
+    controller = InteractiveSessionController()
+    payload = _build_payload()
+
+    def finalize_instead_of_serving(_dashboard, *, debug, port):
+        controller.finalize(payload)
+
+    monkeypatch.setattr(Dashboard, "show", finalize_instead_of_serving)
+    reserving = build_reserving(build_sample_triangle())
+    assert run_interactive_session(
+        reserving, controller=controller, timeout_seconds=2,
+    ) is payload

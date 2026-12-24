@@ -519,6 +519,8 @@ def run_interactive_session(
     timeout_seconds: float | None = None,
     debug: bool = False,
 ) -> FinalizePayload:
+    from source.dashboard import Dashboard
+
     active_controller = controller or create_interactive_session_controller()
     dashboard = Dashboard(reserving, config=config, controller=active_controller)
 
