@@ -54,8 +54,9 @@ def test_default_module_launches_studio_and_finalizes(tmp_path, browser):
             page = context.new_page()
             page.goto(ready[1], timeout=15_000)
             expect(page.get_by_role("heading", name="Incurred · Cumulative")).to_be_visible()
+            expect(page.get_by_text("sample units", exact=True)).to_have_count(0)
             page.get_by_role("link", name="Results", exact=True).click()
-            expect(page.get_by_role("columnheader", name="CL ultimate · sample units")).to_be_visible()
+            expect(page.get_by_role("columnheader", name="CL ultimate", exact=True)).to_be_visible()
             finalize = page.get_by_role("button", name="Finalize & Continue")
             expect(finalize).to_be_enabled()
             finalize.click()
@@ -72,6 +73,34 @@ def test_default_module_launches_studio_and_finalizes(tmp_path, browser):
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=5)
+
+
+def test_showcase_result_headers_fit(browser):
+    from source.dashboard_frontend import create_showcase_app
+
+    with running_dashboard(create_showcase_app()) as url, browser.new_context(
+        viewport={"width": 1440, "height": 900},
+    ) as context:
+        page = context.new_page()
+        page.goto(url)
+        expect(page.get_by_role("heading", name="Incurred · Cumulative")).to_be_visible()
+        expect(page.get_by_text("sample units", exact=True)).to_have_count(0)
+        page.get_by_role("link", name="Results", exact=True).click()
+        expect(page.get_by_role("button", name="Finalize & Continue")).to_have_count(0)
+
+        for mode, selected in (("Absolute", "Selected ultimate"), ("Relative", "Selected ULR")):
+            page.get_by_text(mode, exact=True).click()
+            expect(page.get_by_role("columnheader", name=selected, exact=True)).to_be_visible()
+            labels = page.locator(".ag-header-cell-text:visible")
+            expect(labels).to_have_count(8)
+            assert labels.evaluate_all("""labels => labels.every(label => {
+                const text = document.createRange();
+                text.selectNodeContents(label);
+                const bounds = text.getBoundingClientRect();
+                const cell = label.closest('.ag-header-cell').getBoundingClientRect();
+                return bounds.left >= cell.left && bounds.right <= cell.right
+                    && bounds.top >= cell.top && bounds.bottom <= cell.bottom;
+            })""")
 
 
 def test_native_dashboard_reacts_to_factor_edit(tmp_path, browser):
@@ -99,11 +128,11 @@ def test_native_dashboard_reacts_to_factor_edit(tmp_path, browser):
         page.get_by_role("link", name="Emergence", exact=True).click()
         expect(page.locator('.js-plotly-plot:visible .scatterlayer')).to_be_visible()
         page.get_by_role("link", name="Results", exact=True).click()
-        expect(page.get_by_role("columnheader", name="CL ultimate · sample units")).to_be_visible()
+        expect(page.get_by_role("columnheader", name="CL ultimate", exact=True)).to_be_visible()
         page.get_by_text("Relative", exact=True).click()
-        expect(page.get_by_role("columnheader", name="CL ultimate / premium")).to_be_visible()
+        expect(page.get_by_role("columnheader", name="CL ULR", exact=True)).to_be_visible()
         page.get_by_text("Absolute", exact=True).click()
-        expect(page.get_by_role("columnheader", name="CL ultimate · sample units")).to_be_visible()
+        expect(page.get_by_role("columnheader", name="CL ultimate", exact=True)).to_be_visible()
         page.get_by_role("link", name="Chainladder", exact=True).click()
         expect(factor).to_have_attribute("title", fitted)
         narrow = browser.new_context(viewport={"width": 390, "height": 844})

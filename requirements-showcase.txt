@@ -1,0 +1,6 @@
+reserving-studio-dashboard @ https://github.com/Hendrik240298/reserving-studio-dashboard/releases/download/v0.6.0/reserving_studio_dashboard-0.6.0-py3-none-any.whl
+chainladder==0.10.1
+numpy>=1.26,<3
+pandas>=2,<3
+PyYAML>=6,<7
+gunicorn>=23,<24

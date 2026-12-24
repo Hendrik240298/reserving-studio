@@ -30,6 +30,7 @@ from source.interactive_session import FinalizePayload, InteractiveSessionContro
 REPO_ROOT = Path(__file__).resolve().parents[1]
 QUARTERLY_CONFIG = REPO_ROOT / "examples/config_quarterly.yml"
 QUARTERLY_SESSION = Path("sessions/quarterly-dashboard.yml")
+SHOWCASE_SESSION = REPO_ROOT / "sessions/showcase.yml"
 
 AVERAGES = {"Volume": "volume", "Simple": "simple"}
 CURVES = {"Weibull": "weibull", "Exponential": "exponential", "Inverse power": "inverse_power"}
@@ -133,8 +134,11 @@ def _data_view(triangle: Triangle, amount_unit: str) -> rsd.View:
 def _results(frame: pd.DataFrame, amount_unit: str) -> tuple[rsd.DataTable, rsd.DataTable, dict]:
     fields = {"incurred": "Incurred", "cl_ultimate": "CL ultimate", "bf_ultimate": "BF ultimate",
               "ultimate": "Selected ultimate", "reserve": "Selected IBNR"}
-    common = [rsd.TableColumn("uwy", "UWY"), rsd.TableColumn("method", "Selected method"),
-              rsd.TableColumn("premium", f"Premium · {amount_unit}", "amount")]
+    relative_labels = {"incurred": "Incurred LR", "cl_ultimate": "CL ULR", "bf_ultimate": "BF ULR",
+                       "ultimate": "Selected ULR", "reserve": "IBNR / premium"}
+    unit_suffix = f" · {amount_unit}" if amount_unit else ""
+    common = [rsd.TableColumn("uwy", "UWY"), rsd.TableColumn("method", "Method"),
+              rsd.TableColumn("premium", f"Premium{unit_suffix}", "amount")]
     absolute, relative, alternatives = [], [], {}
     for origin, record in frame.iterrows():
         year = str(origin)[:4]
@@ -158,8 +162,8 @@ def _results(frame: pd.DataFrame, amount_unit: str) -> tuple[rsd.DataTable, rsd.
                          "reserve": selected["reserve"]})
         relative.append({**base, **{f"share_{key}": ratio(float(record[key])) for key in fields if key in record},
                          "share_reserve": selected["share_reserve"]})
-    abs_columns = common + [rsd.TableColumn(k, f"{v} · {amount_unit}", "amount") for k, v in fields.items()]
-    rel_columns = common + [rsd.TableColumn(f"share_{k}", f"{v} / premium", "percent") for k, v in fields.items()]
+    abs_columns = common + [rsd.TableColumn(k, f"{label}{unit_suffix}", "amount") for k, label in fields.items()]
+    rel_columns = common + [rsd.TableColumn(f"share_{k}", label, "percent") for k, label in relative_labels.items()]
     return (rsd.DataTable("reserves", "Reserving results", abs_columns, absolute),
             rsd.DataTable("relative-reserves", "Results as share of premium", rel_columns, relative), alternatives)
 
@@ -198,11 +202,22 @@ def _choice(key: str, label: str, options: dict, value: str | int) -> rsd.Choice
     return rsd.Choice(key, label, tuple(options), default)
 
 
-def create_quarterly_app(session_path: Path, *, controller: InteractiveSessionController | None = None):
+def create_quarterly_app(
+    session_path: Path,
+    *,
+    controller: InteractiveSessionController | None = None,
+    show_finalize: bool = True,
+):
     triangle, config = load_quarterly(session_path)
     return create_studio_app(
-        triangle, config, amount_unit="sample units", portfolio="Quarterly example", controller=controller,
+        triangle, config, amount_unit="", portfolio="Quarterly portfolio", controller=controller,
+        show_finalize=show_finalize,
     )
+
+
+def create_showcase_app():
+    """Build the synthetic workspace without persistence or the finalize action."""
+    return create_quarterly_app(SHOWCASE_SESSION, show_finalize=False)
 
 
 def create_studio_app(
@@ -212,6 +227,7 @@ def create_studio_app(
     amount_unit: str = "input units",
     portfolio: str | None = None,
     controller: InteractiveSessionController | None = None,
+    show_finalize: bool = True,
 ):
     """Compose a local workspace from a prepared triangle and its session config."""
     session = DashboardSession(config, controller or InteractiveSessionController())
@@ -273,14 +289,17 @@ def create_studio_app(
         rsd.Page("emergence", "Emergence", [editor.emergence_block()]),
         rsd.Page("bf", "Bornhuetter–Ferguson", [editor.apriori_block()]),
         rsd.Page("results", "Results", [editor.results_block()]),
-    ], valuation=str(triangle.get_triangle().valuation_date.date())), page_panels={"results": finalize_panel()})
-    session.connect(app, editor)
+    ], valuation=str(triangle.get_triangle().valuation_date.date())),
+        page_panels={"results": finalize_panel()} if show_finalize else None,
+    )
+    if show_finalize:
+        session.connect(app, editor)
     return app
 
 
 def run_quarterly_session(session_path: Path, *, port: int = 8050) -> FinalizePayload:
     triangle, config = load_quarterly(session_path)
-    return run_studio_session(triangle, config, port=port, amount_unit="sample units", portfolio="Quarterly example")
+    return run_studio_session(triangle, config, port=port, amount_unit="", portfolio="Quarterly portfolio")
 
 
 def run_studio_session(
@@ -316,8 +335,8 @@ def main() -> None:
     triangle, config = load_portfolio(args.config or QUARTERLY_CONFIG, args.session or QUARTERLY_SESSION)
     finalized = run_studio_session(
         triangle, config, port=args.port,
-        amount_unit=args.amount_unit or ("sample units" if args.config is None else "input units"),
-        portfolio="Quarterly example" if args.config is None else None,
+        amount_unit=args.amount_unit if args.amount_unit is not None else ("" if args.config is None else "input units"),
+        portfolio="Quarterly portfolio" if args.config is None else None,
     )
     print(f"Finalized {finalized.segment}, fit revision {finalized.params_store.request_id}.")
     print(finalized.results_df.head())
