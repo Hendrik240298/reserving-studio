@@ -1,6 +1,20 @@
 # Reserving Studio
 
-Review a claims and premium triangle, adjust Chainladder and Bornhuetter–Ferguson assumptions, and select an ultimate method by underwriting year. The local workspace uses [Reserving Studio Dashboard 0.5.0](docs/dashboard-frontend.md) for the UI and the existing Studio calculation policy for the results.
+Review a claims and premium triangle, adjust Chainladder and Bornhuetter–Ferguson assumptions, and select an ultimate method by underwriting year. The local workspace uses [Reserving Studio Dashboard 0.6.0](docs/dashboard-frontend.md) for the UI and the existing Studio calculation policy for the results.
+
+## Preview
+
+The workspace has five tabs: Data, Chainladder, Emergence, Bornhuetter–Ferguson, and Results. These captures use the bundled quarterly example.
+
+![Data tab showing the incurred triangle](.github/images/data-tab.png)
+
+![Chainladder tab showing link ratios, fitted LDFs, and tail settings](.github/images/chainladder-tab.png)
+
+![Emergence tab showing cumulative development by origin year](.github/images/emergence-tab.png)
+
+![Bornhuetter–Ferguson tab showing expected loss ratios](.github/images/bornhuetter-tab.png)
+
+![Results tab showing selected ultimates and the finalization control](.github/images/results-tab.png)
 
 ## Get started
 

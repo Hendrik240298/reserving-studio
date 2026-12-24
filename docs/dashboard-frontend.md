@@ -1,10 +1,10 @@
 # Studio Dashboard workspace
 
-`python -m source.app` opens the Studio workspace built with the **Reserving Studio Dashboard 0.5.0** toolkit. It loads the repository's quarterly example by default; `python -m source.dashboard_frontend` remains an alias with the same options.
+`python -m source.app` opens the Studio workspace built with the **Reserving Studio Dashboard 0.6.0** toolkit. It loads the repository's quarterly example by default; `python -m source.dashboard_frontend` remains an alias with the same options.
 
 ## Run locally
 
-Use Python 3.12 or newer. `requirements.txt` installs the Reserving Studio Dashboard 0.5.0 wheel from the [v0.5.0 release](https://github.com/Hendrik240298/reserving-studio-dashboard/releases/tag/v0.5.0). From the Studio checkout with your virtual environment active:
+Use Python 3.12 or newer. `requirements.txt` installs the Reserving Studio Dashboard 0.6.0 wheel from the [v0.6.0 release](https://github.com/Hendrik240298/reserving-studio-dashboard/releases/tag/v0.6.0). From the Studio checkout with your virtual environment active:
 
 ```sh
 python -m pip install -r requirements.txt
@@ -12,6 +12,8 @@ python -m source.app
 ```
 
 Open `http://127.0.0.1:8050`. Use `--port` for a different loopback port. Data shows the incurred or premium triangle on either basis. Chainladder supports cell and UWY exclusions, average, tail curve and projection choices, and fit/attachment ages. The Emergence chart retains the legacy Chainladder-ultimate denominator. BF allows editing expected loss ratios by UWY. Results can switch basis and which estimate is selected by UWY without fitting again. Amounts use the sample's native units; relative Results are divided by positive premium.
+
+Primary evidence uses the available viewport height: a page containing one chart expands its chart, and a longer table grows to fit and scrolls internally with its header kept in view. Short tables keep their natural height; mixed or stacked pages remain compact.
 
 **Finalize & Continue** saves the applied assumptions and selected methods, returns a `FinalizePayload` with a raw numeric `results_df` to Python, and stops the local server. The quarterly example uses `sessions/quarterly-dashboard.yml` unless you pass `--session`. On restart, that YAML restores the finalized assumptions and refits the configured input. Unfinalized edits and presentation choices such as Results basis are not saved. Use a distinct session file per portfolio, valuation and launcher process; the frontend refuses a saved session labeled for a different segment. This is a single-user, single-process loopback tool, not a hosted service.
 
