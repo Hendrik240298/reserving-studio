@@ -1,6 +1,6 @@
 # Reserving Studio
 
-Review a claims and premium triangle, adjust Chainladder and Bornhuetter–Ferguson assumptions, and select an ultimate method by underwriting year. The local workspace uses [Reserving Studio Dashboard 0.6.0](docs/dashboard-frontend.md) for the UI and the existing Studio calculation policy for the results.
+Review a claims and premium triangle, adjust Chainladder and Bornhuetter–Ferguson assumptions, and select an ultimate method by underwriting year. The local workspace uses [Reserving Studio Dashboard 0.6.1](docs/dashboard-frontend.md) for the UI and the existing Studio calculation policy for the results.
 
 ## Preview
 

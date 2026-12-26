@@ -1,10 +1,10 @@
 # Studio Dashboard workspace
 
-`python -m source.app` opens the Studio workspace built with the **Reserving Studio Dashboard 0.6.0** toolkit. It loads the repository's quarterly example by default; `python -m source.dashboard_frontend` remains an alias with the same options.
+`python -m source.app` opens the Studio workspace built with the **Reserving Studio Dashboard 0.6.1** toolkit. It loads the repository's quarterly example by default; `python -m source.dashboard_frontend` remains an alias with the same options.
 
 ## Run locally
 
-Use Python 3.12 or newer. `requirements.txt` installs the Reserving Studio Dashboard 0.6.0 wheel from the [v0.6.0 release](https://github.com/Hendrik240298/reserving-studio-dashboard/releases/tag/v0.6.0). From the Studio checkout with your virtual environment active:
+Use Python 3.12 or newer. `requirements.txt` installs the Reserving Studio Dashboard 0.6.1 wheel from the [v0.6.1 release](https://github.com/Hendrik240298/reserving-studio-dashboard/releases/tag/v0.6.1). From the Studio checkout with your virtual environment active:
 
 ```sh
 python -m pip install -r requirements.txt
